@@ -173,34 +173,69 @@ public class PostgresService : IPostgresService
         
         var rowCount = 0;
         
-        await using var writer = await connection.BeginBinaryImportAsync(copyCommand, cancellationToken);
+        // ÖNEMLİ: BeginBinaryImportAsync'in transaction davranışı:
+        // - Eğer connection üzerinde transaction YOKSA: Otomatik transaction başlatır ve CompleteAsync commit eder
+        // - Eğer connection üzerinde transaction VARSA: Mevcut transaction'ı kullanır ve CompleteAsync commit ETMEZ
+        // 
+        // Bizim durumumuz: Her batch için ayrı transaction istiyoruz ki bir batch başarısız olursa diğerleri etkilenmesin
+        // Bu yüzden önce transaction başlatıyoruz, BeginBinaryImportAsync mevcut transaction'ı kullanır
+        // CompleteAsync sadece COPY'i tamamlar, transaction'ı commit ETMEZ - biz commit etmeliyiz
         
-        foreach (var row in rows)
+        // Her batch için yeni transaction başlat
+        // Bu sayede her batch bağımsız olarak commit edilir ve bir batch başarısız olursa diğerleri etkilenmez
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            // BeginBinaryImportAsync mevcut transaction'ı kullanır
+            await using var writer = await connection.BeginBinaryImportAsync(copyCommand, cancellationToken);
             
-            await writer.StartRowAsync(cancellationToken);
-            
-            foreach (var column in columns)
+            foreach (var row in rows)
             {
-                var value = row.TryGetValue(column.Name, out var v) ? v : null;
+                cancellationToken.ThrowIfCancellationRequested();
                 
-                if (value == null || value == DBNull.Value)
+                await writer.StartRowAsync(cancellationToken);
+                
+                foreach (var column in columns)
                 {
-                    await writer.WriteNullAsync(cancellationToken);
+                    var value = row.TryGetValue(column.Name, out var v) ? v : null;
+                    
+                    if (value == null || value == DBNull.Value)
+                    {
+                        await writer.WriteNullAsync(cancellationToken);
+                    }
+                    else
+                    {
+                        await WriteValueAsync(writer, value, column.PostgresType, cancellationToken);
+                    }
                 }
-                else
-                {
-                    await WriteValueAsync(writer, value, column.PostgresType, cancellationToken);
-                }
+                
+                rowCount++;
             }
             
-            rowCount++;
+            // COPY işlemini tamamla
+            // CompleteAsync transaction'ı commit ETMEZ (çünkü mevcut transaction kullanıldı), sadece COPY'i tamamlar
+            await writer.CompleteAsync(cancellationToken);
+            
+            // Transaction'ı commit et - VERİLERİ KALICI HALE GETİR
+            // Bu çok önemli: Her batch bağımsız olarak commit edilmeli
+            await transaction.CommitAsync(cancellationToken);
+            
+            return rowCount;
         }
-        
-        await writer.CompleteAsync(cancellationToken);
-        
-        return rowCount;
+        catch
+        {
+            // Hata durumunda rollback yap
+            try
+            {
+                await transaction.RollbackAsync(cancellationToken);
+            }
+            catch
+            {
+                // Rollback hatası görmezden gel (transaction zaten rollback olmuş olabilir)
+            }
+            throw;
+        }
     }
 
     private async Task WriteValueAsync(NpgsqlBinaryImporter writer, object value, string postgresType, CancellationToken cancellationToken)

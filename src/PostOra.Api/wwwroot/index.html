@@ -1,0 +1,1980 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PostOra - Oracle to PostgreSQL Migration</title>
+    <!-- Offline Fonts -->
+    <style>
+        @font-face {
+            font-family: 'Plus Jakarta Sans';
+            font-style: normal;
+            font-weight: 400;
+            font-display: swap;
+            src: url('/fonts/plus-jakarta-sans.woff2') format('woff2');
+        }
+        @font-face {
+            font-family: 'Plus Jakarta Sans';
+            font-style: normal;
+            font-weight: 500;
+            font-display: swap;
+            src: url('/fonts/plus-jakarta-sans-500.woff2') format('woff2');
+        }
+        @font-face {
+            font-family: 'Plus Jakarta Sans';
+            font-style: normal;
+            font-weight: 600;
+            font-display: swap;
+            src: url('/fonts/plus-jakarta-sans-600.woff2') format('woff2');
+        }
+        @font-face {
+            font-family: 'Plus Jakarta Sans';
+            font-style: normal;
+            font-weight: 700;
+            font-display: swap;
+            src: url('/fonts/plus-jakarta-sans-600.woff2') format('woff2');
+        }
+        @font-face {
+            font-family: 'JetBrains Mono';
+            font-style: normal;
+            font-weight: 400;
+            font-display: swap;
+            src: url('/fonts/jetbrains-mono-regular.woff2') format('woff2');
+        }
+        @font-face {
+            font-family: 'JetBrains Mono';
+            font-style: normal;
+            font-weight: 500;
+            font-display: swap;
+            src: url('/fonts/jetbrains-mono-medium.woff2') format('woff2');
+        }
+        @font-face {
+            font-family: 'JetBrains Mono';
+            font-style: normal;
+            font-weight: 600;
+            font-display: swap;
+            src: url('/fonts/jetbrains-mono-bold.woff2') format('woff2');
+        }
+    </style>
+    <!-- Offline SignalR -->
+    <script src="/lib/signalr.min.js"></script>
+    <style>
+        :root {
+            --bg-primary: #0a0e17;
+            --bg-secondary: #111827;
+            --bg-tertiary: #1f2937;
+            --bg-card: #162032;
+            --text-primary: #f3f4f6;
+            --text-secondary: #9ca3af;
+            --text-muted: #6b7280;
+            --accent-oracle: #f97316;
+            --accent-postgres: #3b82f6;
+            --accent-success: #10b981;
+            --accent-warning: #f59e0b;
+            --accent-danger: #ef4444;
+            --gradient-oracle: linear-gradient(135deg, #f97316 0%, #ea580c 100%);
+            --gradient-postgres: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+            --gradient-main: linear-gradient(135deg, #f97316 0%, #3b82f6 100%);
+            --border-color: #374151;
+            --shadow-glow: 0 0 40px rgba(249, 115, 22, 0.15);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            background-image: 
+                radial-gradient(ellipse at 20% 20%, rgba(249, 115, 22, 0.08) 0%, transparent 50%),
+                radial-gradient(ellipse at 80% 80%, rgba(59, 130, 246, 0.08) 0%, transparent 50%);
+        }
+
+        .header {
+            background: var(--bg-secondary);
+            border-bottom: 1px solid var(--border-color);
+            padding: 1rem 2rem;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            backdrop-filter: blur(10px);
+        }
+
+        .header-content {
+            max-width: 1400px;
+            margin: 0 auto;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .logo-icon {
+            width: 48px;
+            height: 48px;
+            background: var(--gradient-main);
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            font-size: 1.25rem;
+            box-shadow: var(--shadow-glow);
+        }
+
+        .logo-text h1 {
+            font-size: 1.5rem;
+            font-weight: 700;
+            background: var(--gradient-main);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .logo-text span {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 2rem;
+        }
+
+        .card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 1.5rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .card-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 1.5rem;
+        }
+
+        .card-title {
+            font-size: 1.125rem;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+
+        .card-title .icon {
+            width: 36px;
+            height: 36px;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.25rem;
+        }
+
+        .card-title .icon.oracle {
+            background: rgba(249, 115, 22, 0.15);
+        }
+
+        .card-title .icon.postgres {
+            background: rgba(59, 130, 246, 0.15);
+        }
+
+        .grid-2 {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 1.5rem;
+        }
+
+        @media (max-width: 1024px) {
+            .grid-2 {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .form-group {
+            margin-bottom: 1rem;
+        }
+
+        .form-label {
+            display: block;
+            font-size: 0.875rem;
+            font-weight: 500;
+            color: var(--text-secondary);
+            margin-bottom: 0.5rem;
+        }
+
+        .form-input, .form-select {
+            width: 100%;
+            padding: 0.75rem 1rem;
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            color: var(--text-primary);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.875rem;
+            transition: all 0.2s;
+        }
+
+        .form-input:focus, .form-select:focus {
+            outline: none;
+            border-color: var(--accent-postgres);
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
+        }
+
+        .form-select {
+            cursor: pointer;
+            appearance: none;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%239ca3af'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M19 9l-7 7-7-7'%3E%3C/path%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 0.75rem center;
+            background-size: 1.25rem;
+            padding-right: 2.5rem;
+        }
+
+        textarea.form-input {
+            min-height: 80px;
+            resize: vertical;
+        }
+
+        .btn {
+            padding: 0.75rem 1.5rem;
+            border-radius: 8px;
+            font-weight: 600;
+            font-size: 0.875rem;
+            cursor: pointer;
+            transition: all 0.2s;
+            border: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .btn-primary {
+            background: var(--gradient-main);
+            color: white;
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 20px rgba(249, 115, 22, 0.3);
+        }
+
+        .btn-secondary {
+            background: var(--bg-tertiary);
+            color: var(--text-primary);
+            border: 1px solid var(--border-color);
+        }
+
+        .btn-secondary:hover:not(:disabled) {
+            background: var(--border-color);
+        }
+
+        .btn-success {
+            background: var(--accent-success);
+            color: white;
+        }
+
+        .btn-success:hover:not(:disabled) {
+            background: #059669;
+        }
+
+        .btn-lg {
+            padding: 1rem 2rem;
+            font-size: 1rem;
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .connection-status {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            font-size: 0.875rem;
+            padding: 0.5rem 1rem;
+            border-radius: 8px;
+            background: var(--bg-tertiary);
+        }
+
+        .connection-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: var(--text-muted);
+        }
+
+        .connection-dot.connected {
+            background: var(--accent-success);
+            box-shadow: 0 0 10px var(--accent-success);
+        }
+
+        .connection-dot.error {
+            background: var(--accent-danger);
+        }
+
+        /* Table Selection */
+        .table-selector {
+            margin-top: 1.5rem;
+            padding-top: 1.5rem;
+            border-top: 1px solid var(--border-color);
+        }
+
+        .schema-tables-grid {
+            display: grid;
+            grid-template-columns: 250px 1fr;
+            gap: 1rem;
+            margin-top: 1rem;
+        }
+
+        @media (max-width: 768px) {
+            .schema-tables-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .schema-list, .table-list {
+            background: var(--bg-tertiary);
+            border-radius: 8px;
+            max-height: 350px;
+            overflow-y: auto;
+        }
+
+        .schema-item, .table-item {
+            padding: 0.75rem 1rem;
+            cursor: pointer;
+            transition: all 0.2s;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .schema-item:last-child, .table-item:last-child {
+            border-bottom: none;
+        }
+
+        .schema-item:hover, .table-item:hover {
+            background: rgba(59, 130, 246, 0.1);
+        }
+
+        .schema-item.selected {
+            background: rgba(249, 115, 22, 0.15);
+            border-left: 3px solid var(--accent-oracle);
+        }
+
+        .table-item.selected {
+            background: rgba(16, 185, 129, 0.15);
+            border-left: 3px solid var(--accent-success);
+        }
+
+        .table-item-info {
+            display: flex;
+            flex-direction: column;
+            gap: 0.25rem;
+        }
+
+        .table-item-name {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.875rem;
+        }
+
+        .table-item-meta {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+        }
+
+        .list-header {
+            padding: 0.75rem 1rem;
+            background: var(--bg-secondary);
+            font-size: 0.75rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--text-secondary);
+            border-bottom: 1px solid var(--border-color);
+            position: sticky;
+            top: 0;
+        }
+
+        /* Progress Section */
+        .progress-section {
+            margin-top: 1.5rem;
+            padding: 1.5rem;
+            background: var(--bg-tertiary);
+            border-radius: 12px;
+        }
+
+        .progress-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1rem;
+        }
+
+        .progress-title {
+            font-weight: 600;
+        }
+
+        .progress-stats {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.875rem;
+            color: var(--text-secondary);
+        }
+
+        .progress-bar {
+            height: 12px;
+            background: var(--bg-secondary);
+            border-radius: 6px;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: var(--gradient-main);
+            border-radius: 6px;
+            transition: width 0.3s ease;
+        }
+
+        .progress-details {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 1rem;
+            margin-top: 1rem;
+        }
+
+        @media (max-width: 768px) {
+            .progress-details {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+
+        .progress-stat {
+            text-align: center;
+            padding: 0.75rem;
+            background: var(--bg-secondary);
+            border-radius: 8px;
+        }
+
+        .progress-stat-value {
+            font-size: 1.25rem;
+            font-weight: 700;
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        .progress-stat-label {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            margin-top: 0.25rem;
+        }
+
+        /* Transfer Arrow */
+        .transfer-section {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 2rem;
+        }
+
+        .transfer-arrow {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .arrow-icon {
+            font-size: 3rem;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.7; transform: scale(1.1); }
+        }
+
+        /* Alert */
+        .alert {
+            padding: 1rem;
+            border-radius: 8px;
+            margin-bottom: 1rem;
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+
+        .alert-success {
+            background: rgba(16, 185, 129, 0.1);
+            border: 1px solid rgba(16, 185, 129, 0.3);
+            color: var(--accent-success);
+        }
+
+        .alert-error {
+            background: rgba(239, 68, 68, 0.1);
+            border: 1px solid rgba(239, 68, 68, 0.3);
+            color: var(--accent-danger);
+        }
+
+        .alert-warning {
+            background: rgba(245, 158, 11, 0.1);
+            border: 1px solid rgba(245, 158, 11, 0.3);
+            color: var(--accent-warning);
+        }
+
+        /* Empty State */
+        .empty-state {
+            text-align: center;
+            padding: 2rem;
+            color: var(--text-muted);
+        }
+
+        /* Loading Spinner */
+        .spinner {
+            width: 20px;
+            height: 20px;
+            border: 2px solid var(--border-color);
+            border-top-color: var(--accent-postgres);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: var(--bg-secondary);
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: var(--border-color);
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: var(--text-muted);
+        }
+
+        /* Settings Row */
+        .settings-row {
+            display: flex;
+            gap: 1rem;
+            margin-top: 1rem;
+            flex-wrap: wrap;
+        }
+
+        .setting-item {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.5rem 1rem;
+            background: var(--bg-tertiary);
+            border-radius: 8px;
+            font-size: 0.875rem;
+        }
+
+        .setting-item input[type="number"] {
+            width: 80px;
+            padding: 0.25rem 0.5rem;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 4px;
+            color: var(--text-primary);
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        /* Checkbox */
+        .checkbox-label {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            cursor: pointer;
+        }
+
+        .checkbox-label input {
+            width: 18px;
+            height: 18px;
+            accent-color: var(--accent-success);
+        }
+
+        /* Pending Jobs */
+        .job-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 1rem;
+            background: var(--bg-tertiary);
+            border-radius: 8px;
+            margin-bottom: 0.75rem;
+            border-left: 3px solid var(--accent-warning);
+        }
+
+        .job-item.failed {
+            border-left-color: var(--accent-danger);
+        }
+
+        .job-item-info {
+            flex: 1;
+        }
+
+        .job-item-name {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.875rem;
+            margin-bottom: 0.25rem;
+        }
+
+        .job-item-meta {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            display: flex;
+            gap: 1rem;
+            flex-wrap: wrap;
+        }
+
+        .job-item-progress {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            margin-top: 0.5rem;
+        }
+
+        .job-item-progress-bar {
+            flex: 1;
+            height: 6px;
+            background: var(--bg-secondary);
+            border-radius: 3px;
+            overflow: hidden;
+            max-width: 200px;
+        }
+
+        .job-item-progress-fill {
+            height: 100%;
+            background: var(--gradient-main);
+            border-radius: 3px;
+        }
+
+        .job-item-actions {
+            display: flex;
+            gap: 0.5rem;
+        }
+
+        .btn-icon {
+            padding: 0.5rem;
+            min-width: auto;
+        }
+
+        .status-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.25rem;
+            padding: 0.25rem 0.5rem;
+            border-radius: 4px;
+            font-size: 0.75rem;
+            font-weight: 500;
+        }
+
+        .status-badge.paused {
+            background: rgba(245, 158, 11, 0.15);
+            color: var(--accent-warning);
+        }
+
+        .status-badge.failed {
+            background: rgba(239, 68, 68, 0.15);
+            color: var(--accent-danger);
+        }
+
+        .status-badge.in-progress {
+            background: rgba(59, 130, 246, 0.15);
+            color: var(--accent-postgres);
+        }
+    </style>
+</head>
+<body>
+    <header class="header">
+        <div class="header-content">
+            <div class="logo">
+                <div class="logo-icon">⚡</div>
+                <div class="logo-text">
+                    <h1>PostOra</h1>
+                    <span>Oracle → PostgreSQL Transfer</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="container">
+        <div class="grid-2">
+            <!-- Oracle Connection -->
+            <div class="card">
+                <div class="card-header">
+                    <div class="card-title">
+                        <div class="icon oracle">🔶</div>
+                        Oracle Kaynak
+                    </div>
+                    <div class="connection-status" id="oracleStatus">
+                        <div class="connection-dot"></div>
+                        <span>Bağlı değil</span>
+                    </div>
+                </div>
+                
+                <div class="form-group">
+                    <label class="form-label">Connection String</label>
+                    <textarea class="form-input" id="oracleConnStr" placeholder="Data Source=//host:1521/service;User Id=user;Password=pass;">Data Source=//localhost:1521/ORCL;User Id=system;Password=oracle;</textarea>
+                </div>
+                
+                <button class="btn btn-secondary" id="connectOracleBtn" onclick="connectOracle()">
+                    🔌 Bağlan
+                </button>
+
+                <!-- Schema & Table Selection -->
+                <div class="table-selector" id="oracleSelector" style="display: none;">
+                    <h4 style="margin-bottom: 1rem; color: var(--text-secondary);">📂 Şema ve Tablo Seçimi</h4>
+                    
+                    <div class="schema-tables-grid">
+                        <div class="schema-list" id="schemaList">
+                            <div class="list-header">Şemalar</div>
+                            <div class="empty-state">Yükleniyor...</div>
+                        </div>
+                        
+                        <div class="table-list" id="tableList">
+                            <div class="list-header">Tablolar</div>
+                            <div class="empty-state">Önce şema seçin</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- PostgreSQL Connection -->
+            <div class="card">
+                <div class="card-header">
+                    <div class="card-title">
+                        <div class="icon postgres">🐘</div>
+                        PostgreSQL Hedef
+                    </div>
+                    <div class="connection-status" id="postgresStatus">
+                        <div class="connection-dot"></div>
+                        <span>Bağlı değil</span>
+                    </div>
+                </div>
+                
+                <div class="form-group">
+                    <label class="form-label">Connection String</label>
+                    <textarea class="form-input" id="postgresConnStr" placeholder="Host=host;Database=db;Username=user;Password=pass;">Host=localhost;Database=migration_target;Username=postgres;Password=postgres;</textarea>
+                </div>
+                
+                <button class="btn btn-secondary" id="connectPostgresBtn" onclick="connectPostgres()">
+                    🔌 Bağlan
+                </button>
+
+                <!-- Target Schema & Table Selection - PostgreSQL bağlantısı kurulduktan sonra görünür -->
+                <div id="targetSchemaSection" style="display: none; margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid var(--border-color);">
+                    <h4 style="margin-bottom: 1rem; color: var(--text-secondary);">🎯 Hedef Ayarları</h4>
+                    
+                    <!-- Hedef Şema -->
+                    <div class="form-group">
+                        <label class="form-label" style="display: flex; align-items: center; gap: 0.5rem;">
+                            🗂️ Hedef Şema
+                        </label>
+                        <input type="text" class="form-input" id="targetSchemaInput" 
+                               placeholder="Şema adı yazın (örn: public, myschema)"
+                               oninput="updateTargetSchema(this.value)"
+                               style="font-family: 'JetBrains Mono', monospace;">
+                        <div style="margin-top: 0.25rem; font-size: 0.7rem; color: var(--text-muted);">
+                            Boş bırakırsanız Oracle şeması (küçük harf) kullanılır
+                        </div>
+                    </div>
+                    
+                    <!-- Hedef Tablo Adı -->
+                    <div class="form-group" style="margin-top: 1rem;">
+                        <label class="form-label" style="display: flex; align-items: center; gap: 0.5rem;">
+                            📋 Hedef Tablo Adı
+                        </label>
+                        <input type="text" class="form-input" id="targetTableInput" 
+                               placeholder="Tablo adı yazın (örn: my_data_table)"
+                               oninput="updateTargetTableName(this.value)"
+                               style="font-family: 'JetBrains Mono', monospace;">
+                        <div style="margin-top: 0.25rem; font-size: 0.7rem; color: var(--text-muted);">
+                            Boş bırakırsanız Oracle tablo adı (küçük harf) kullanılır
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Selected Table Info -->
+                <div id="selectedTableInfo" style="display: none; margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid var(--border-color);">
+                    <h4 style="margin-bottom: 1rem; color: var(--text-secondary);">📋 Seçili Tablo</h4>
+                    <div id="selectedTableDetails" style="background: var(--bg-tertiary); padding: 1rem; border-radius: 8px;">
+                        <!-- Filled by JS -->
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Pending Jobs Section - Shows paused/failed jobs that can be resumed -->
+        <div class="card" id="pendingJobsCard" style="display: none;">
+            <div class="card-header">
+                <div class="card-title">
+                    <div class="icon" style="background: rgba(245, 158, 11, 0.15);">⏸️</div>
+                    Devam Edilebilir İşler
+                </div>
+                <button class="btn btn-secondary" onclick="loadPendingJobs()" style="font-size: 0.75rem; padding: 0.5rem 1rem;">
+                    🔄 Yenile
+                </button>
+            </div>
+            <div id="pendingJobsList">
+                <!-- Job list will be rendered here -->
+            </div>
+        </div>
+
+        <!-- Transfer Section - Only visible when table is selected and both connections are ready -->
+        <div class="card" id="transferCard" style="display: none !important;">
+            <div class="card-header">
+                <div class="card-title">
+                    <div class="icon" style="background: rgba(16, 185, 129, 0.15);">🚀</div>
+                    Veri Aktarımı
+                </div>
+            </div>
+
+            <div class="settings-row">
+                <div class="setting-item">
+                    <span>Batch Boyutu:</span>
+                    <input type="number" id="batchSize" value="10000" min="100" max="100000">
+                </div>
+                <div class="setting-item">
+                    <label class="checkbox-label">
+                        <input type="checkbox" id="truncateTarget">
+                        <span>Hedef tabloyu önce temizle</span>
+                    </label>
+                </div>
+                <div class="setting-item">
+                    <label class="checkbox-label">
+                        <input type="checkbox" id="createTable" checked>
+                        <span>Tablo yoksa oluştur</span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="transfer-section">
+                <div class="transfer-arrow">
+                    <div style="display: flex; align-items: center; gap: 2rem;">
+                        <div style="text-align: center;">
+                            <div style="font-size: 2rem;">🔶</div>
+                            <div id="sourceTableName" style="font-family: 'JetBrains Mono', monospace; margin-top: 0.5rem;">-</div>
+                        </div>
+                        <div class="arrow-icon">➡️</div>
+                        <div style="text-align: center;">
+                            <div style="font-size: 2rem;">🐘</div>
+                            <div id="targetTableName" style="font-family: 'JetBrains Mono', monospace; margin-top: 0.5rem;">-</div>
+                        </div>
+                    </div>
+                    <button class="btn btn-success btn-lg" id="transferBtn" onclick="startTransfer()">
+                        ▶️ Aktarımı Başlat
+                    </button>
+                </div>
+            </div>
+
+            <!-- Progress -->
+            <div class="progress-section" id="progressSection" style="display: none;">
+                <div class="progress-header">
+                    <span class="progress-title" id="progressTitle">Aktarım devam ediyor...</span>
+                    <span class="progress-stats" id="progressStats">0%</span>
+                </div>
+                <div class="progress-bar">
+                    <div class="progress-fill" id="progressFill" style="width: 0%"></div>
+                </div>
+                <div class="progress-details">
+                    <div class="progress-stat">
+                        <div class="progress-stat-value" id="totalRows">0</div>
+                        <div class="progress-stat-label">Toplam Satır</div>
+                    </div>
+                    <div class="progress-stat">
+                        <div class="progress-stat-value" id="processedRows">0</div>
+                        <div class="progress-stat-label">İşlenen</div>
+                    </div>
+                    <div class="progress-stat">
+                        <div class="progress-stat-value" id="speed">0/s</div>
+                        <div class="progress-stat-label">Hız</div>
+                    </div>
+                    <div class="progress-stat">
+                        <div class="progress-stat-value" id="elapsed">00:00</div>
+                        <div class="progress-stat-label">Geçen Süre</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        // State
+        let oracleConnected = false;
+        let postgresConnected = false;
+        let selectedSchema = null;
+        let selectedTable = null;
+        let selectedPartition = null;     // Seçilen partition
+        let selectedSubpartition = null;  // Seçilen subpartition
+        let partitions = [];              // Partition listesi
+        let subpartitions = [];           // Subpartition listesi
+        let hasSubpartitions = false;     // Tablo subpartition'lı mı?
+        let partitioningInfo = null;      // Partition yapısı bilgisi (tip, key kolonlar)
+        let createPartitionInTarget = false; // Hedefte partition oluşturulsun mu?
+        let schemas = [];
+        let tables = [];
+        let currentJobId = null;
+        let signalRConnection = null;
+        let targetSchema = null;          // PostgreSQL hedef şema adı
+        let targetTableName = null;       // PostgreSQL hedef tablo adı
+
+        // Initialize SignalR
+        async function initSignalR() {
+            signalRConnection = new signalR.HubConnectionBuilder()
+                .withUrl('/hubs/migration')
+                .withAutomaticReconnect()
+                .build();
+
+            signalRConnection.on('ReceiveProgress', (data) => {
+                if (data) {
+                    updateProgress(data);
+                }
+            });
+
+            signalRConnection.on('ReceiveTableProgress', (data) => {
+                if (data) {
+                    updateTableProgress(data);
+                }
+            });
+
+            try {
+                await signalRConnection.start();
+                console.log('SignalR connected');
+            } catch (err) {
+                console.error('SignalR connection failed:', err);
+            }
+        }
+
+        // State for pending jobs
+        let pendingJobs = [];
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', () => {
+            initSignalR();
+            loadPendingJobs(); // Load pending jobs on page load
+        });
+
+        // Connect to Oracle
+        async function connectOracle() {
+            const btn = document.getElementById('connectOracleBtn');
+            const connStr = document.getElementById('oracleConnStr').value;
+            const statusEl = document.getElementById('oracleStatus');
+            
+            btn.disabled = true;
+            btn.innerHTML = '<div class="spinner"></div> Bağlanıyor...';
+            
+            try {
+                const response = await fetch('/api/connection/test/oracle', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ connectionString: connStr })
+                });
+                
+                const result = await response.json();
+                
+                if (result.success) {
+                    oracleConnected = true;
+                    schemas = result.schemas || [];
+                    statusEl.innerHTML = '<div class="connection-dot connected"></div><span>Bağlı ✓</span>';
+                    showAlert('Oracle bağlantısı başarılı!', 'success');
+                    
+                    // Show schema selector
+                    document.getElementById('oracleSelector').style.display = 'block';
+                    renderSchemas();
+                    
+                    checkTransferReady();
+                } else {
+                    statusEl.innerHTML = '<div class="connection-dot error"></div><span>Hata</span>';
+                    showAlert(result.message, 'error');
+                }
+            } catch (err) {
+                statusEl.innerHTML = '<div class="connection-dot error"></div><span>Hata</span>';
+                showAlert('Bağlantı hatası: ' + err.message, 'error');
+            }
+            
+            btn.disabled = false;
+            btn.innerHTML = '🔌 Bağlan';
+        }
+
+        // Connect to PostgreSQL
+        async function connectPostgres() {
+            const btn = document.getElementById('connectPostgresBtn');
+            const connStr = document.getElementById('postgresConnStr').value;
+            const statusEl = document.getElementById('postgresStatus');
+            
+            btn.disabled = true;
+            btn.innerHTML = '<div class="spinner"></div> Bağlanıyor...';
+            
+            try {
+                const response = await fetch('/api/connection/test/postgres', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ connectionString: connStr })
+                });
+                
+                const result = await response.json();
+                
+                if (result.success) {
+                    postgresConnected = true;
+                    statusEl.innerHTML = '<div class="connection-dot connected"></div><span>Bağlı ✓</span>';
+                    showAlert('PostgreSQL bağlantısı başarılı!', 'success');
+                    
+                    // Hedef şema seçim alanını göster
+                    document.getElementById('targetSchemaSection').style.display = 'block';
+                    
+                    // Eğer tablo seçilmişse varsayılan şema ve tablo adını ayarla
+                    if (selectedTable) {
+                        const defaultSchema = selectedTable.schemaName.toLowerCase();
+                        const defaultTable = selectedTable.tableName.toLowerCase();
+                        document.getElementById('targetSchemaInput').placeholder = defaultSchema;
+                        document.getElementById('targetTableInput').placeholder = defaultTable;
+                        if (!targetSchema) {
+                            targetSchema = defaultSchema;
+                        }
+                        if (!targetTableName) {
+                            targetTableName = defaultTable;
+                        }
+                        updateSelectedTableInfo();
+                    }
+                    
+                    checkTransferReady();
+                } else {
+                    statusEl.innerHTML = '<div class="connection-dot error"></div><span>Hata</span>';
+                    showAlert(result.message, 'error');
+                }
+            } catch (err) {
+                statusEl.innerHTML = '<div class="connection-dot error"></div><span>Hata</span>';
+                showAlert('Bağlantı hatası: ' + err.message, 'error');
+            }
+            
+            btn.disabled = false;
+            btn.innerHTML = '🔌 Bağlan';
+        }
+
+        // Render Schemas
+        function renderSchemas() {
+            const container = document.getElementById('schemaList');
+            
+            if (schemas.length === 0) {
+                container.innerHTML = '<div class="list-header">Şemalar</div><div class="empty-state">Şema bulunamadı</div>';
+                return;
+            }
+            
+            container.innerHTML = `
+                <div class="list-header">Şemalar (${schemas.length})</div>
+                ${schemas.map(s => `
+                    <div class="schema-item ${selectedSchema === s ? 'selected' : ''}" onclick="selectSchema('${s}')">
+                        <span>📁 ${s}</span>
+                    </div>
+                `).join('')}
+            `;
+        }
+
+        // Select Schema
+        async function selectSchema(schemaName) {
+            selectedSchema = schemaName;
+            selectedTable = null;
+            renderSchemas();
+            
+            // Load tables
+            const tableListEl = document.getElementById('tableList');
+            tableListEl.innerHTML = '<div class="list-header">Tablolar</div><div class="empty-state"><div class="spinner"></div> Yükleniyor...</div>';
+            
+            try {
+                const response = await fetch('/api/connection/oracle/tables', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ 
+                        connectionString: document.getElementById('oracleConnStr').value,
+                        schema: schemaName
+                    })
+                });
+                
+                tables = await response.json();
+                renderTables();
+            } catch (err) {
+                tableListEl.innerHTML = '<div class="list-header">Tablolar</div><div class="empty-state">Hata: ' + err.message + '</div>';
+            }
+            
+            updateSelectedTableInfo();
+            checkTransferReady();
+        }
+
+        // Render Tables
+        function renderTables() {
+            const container = document.getElementById('tableList');
+            
+            if (tables.length === 0) {
+                container.innerHTML = '<div class="list-header">Tablolar</div><div class="empty-state">Tablo bulunamadı</div>';
+                return;
+            }
+            
+            container.innerHTML = `
+                <div class="list-header">Tablolar (${tables.length})</div>
+                ${tables.map(t => {
+                    const isSelected = selectedTable?.tableName === t.tableName;
+                    const rowCountText = isSelected && selectedTable?.loading ? '⏳ Hesaplanıyor...' : 
+                                        isSelected && selectedTable?.rowCount > 0 ? formatNumber(selectedTable.rowCount) + ' satır' : 
+                                        '';
+                    return `
+                    <div class="table-item ${isSelected ? 'selected' : ''}" 
+                         onclick="selectTable('${t.schemaName}', '${t.tableName}')">
+                        <div class="table-item-info">
+                            <span class="table-item-name">📄 ${t.tableName}</span>
+                            <span class="table-item-meta">${rowCountText}</span>
+                        </div>
+                    </div>
+                `}).join('')}
+            `;
+        }
+
+        // Select Table
+        async function selectTable(schema, table) {
+            selectedTable = { schemaName: schema, tableName: table, rowCount: 0, size: '-', loading: true, isPartitioned: false };
+            selectedPartition = null;
+            selectedSubpartition = null;
+            partitions = [];
+            subpartitions = [];
+            hasSubpartitions = false;
+            partitioningInfo = null;
+            createPartitionInTarget = false;
+            renderTables();
+            updateSelectedTableInfo();
+            checkTransferReady();
+            
+            const connStr = document.getElementById('oracleConnStr').value;
+            
+            // Önce tablonun partition'lı olup olmadığını kontrol et
+            try {
+                const partitionedResponse = await fetch('/api/connection/oracle/table-partitioned', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ connectionString: connStr, schema: schema, tableName: table })
+                });
+                
+                if (partitionedResponse.ok) {
+                    const partResult = await partitionedResponse.json();
+                    selectedTable.isPartitioned = partResult.isPartitioned;
+                    
+                    if (partResult.isPartitioned) {
+                        // Partition yapısı bilgisini al (tip, key kolonlar)
+                        const partInfoResponse = await fetch('/api/connection/oracle/partitioning-info', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ connectionString: connStr, schema: schema, tableName: table })
+                        });
+                        
+                        if (partInfoResponse.ok) {
+                            partitioningInfo = await partInfoResponse.json();
+                            console.log('Partitioning info:', partitioningInfo);
+                        }
+                        
+                        // Partition listesini al
+                        const partListResponse = await fetch('/api/connection/oracle/table-partitions', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ connectionString: connStr, schema: schema, tableName: table })
+                        });
+                        
+                        if (partListResponse.ok) {
+                            const partListResult = await partListResponse.json();
+                            partitions = partListResult.partitions || [];
+                        }
+                        
+                        // Subpartition olup olmadığını kontrol et
+                        const subpartCheckResponse = await fetch('/api/connection/oracle/has-subpartitions', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ connectionString: connStr, schema: schema, tableName: table })
+                        });
+                        
+                        if (subpartCheckResponse.ok) {
+                            const subpartCheckResult = await subpartCheckResponse.json();
+                            hasSubpartitions = subpartCheckResult.hasSubpartitions;
+                        }
+                    }
+                }
+            } catch (err) {
+                console.error('Partition check error:', err);
+            }
+            
+            // Partition'lı tablo değilse veya subpartition yoksa direkt count al
+            // Partition/subpartition varsa: kullanıcı seçene kadar bekleme (performans için)
+            if (!selectedTable.isPartitioned) {
+                // Partition'sız tablo - satır sayısını al
+                try {
+                    selectedTable.loading = true;
+                    updateSelectedTableInfo();
+                    
+                    const response = await fetch('/api/connection/oracle/table-rowcount', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ connectionString: connStr, schema: schema, tableName: table })
+                    });
+                    
+                    if (response.ok) {
+                        const result = await response.json();
+                        selectedTable.rowCount = result.rowCount;
+                    }
+                } catch (err) {
+                    console.error('Row count error:', err);
+                }
+            }
+            
+            selectedTable.loading = false;
+            renderTables();
+            updateSelectedTableInfo();
+        }
+        
+        // Partition seç
+        async function selectPartition(partitionName) {
+            if (!selectedTable) return;
+            
+            const connStr = document.getElementById('oracleConnStr').value;
+            selectedPartition = partitionName;
+            selectedSubpartition = null;
+            subpartitions = [];
+            selectedTable.partitionRowCount = null;
+            selectedTable.subpartitionRowCount = null;
+            
+            // Seçilen partition'ın HIGH_VALUE değerini sakla
+            const selectedPartInfo = partitions.find(p => p.partitionName === partitionName);
+            if (selectedPartInfo) {
+                selectedTable.partitionHighValue = selectedPartInfo.highValue;
+            }
+            
+            if (partitionName) {
+                try {
+                    // Subpartition varsa sadece liste al, yoksa partition count al
+                    if (hasSubpartitions) {
+                        // Subpartition listesini al - count almadan
+                        const subpartResponse = await fetch('/api/connection/oracle/subpartitions', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                connectionString: connStr,
+                                schema: selectedTable.schemaName,
+                                tableName: selectedTable.tableName,
+                                partitionName: partitionName
+                            })
+                        });
+                        
+                        if (subpartResponse.ok) {
+                            const subpartResult = await subpartResponse.json();
+                            subpartitions = subpartResult.subpartitions || [];
+                        }
+                        // Subpartition varsa partition count'u alma - kullanıcı subpartition seçsin
+                    } else {
+                        // Subpartition yoksa partition count al
+                        const response = await fetch('/api/connection/oracle/partition-rowcount', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                connectionString: connStr,
+                                schema: selectedTable.schemaName,
+                                tableName: selectedTable.tableName,
+                                partitionName: partitionName
+                            })
+                        });
+                        
+                        if (response.ok) {
+                            const result = await response.json();
+                            selectedTable.partitionRowCount = result.rowCount;
+                        }
+                    }
+                } catch (err) {
+                    console.error('Partition error:', err);
+                }
+            }
+            
+            updateSelectedTableInfo();
+            checkTransferReady();
+        }
+        
+        // Subpartition seç
+        async function selectSubpartition(subpartitionName) {
+            if (!selectedTable || !selectedPartition) return;
+            
+            const connStr = document.getElementById('oracleConnStr').value;
+            selectedSubpartition = subpartitionName;
+            
+            // Subpartition satır sayısını al
+            if (subpartitionName) {
+                try {
+                    const response = await fetch('/api/connection/oracle/subpartition-rowcount', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            connectionString: connStr,
+                            schema: selectedTable.schemaName,
+                            tableName: selectedTable.tableName,
+                            subpartitionName: subpartitionName
+                        })
+                    });
+                    
+                    if (response.ok) {
+                        const result = await response.json();
+                        selectedTable.subpartitionRowCount = result.rowCount;
+                    }
+                } catch (err) {
+                    console.error('Subpartition row count error:', err);
+                }
+            } else {
+                selectedTable.subpartitionRowCount = null;
+            }
+            
+            updateSelectedTableInfo();
+            checkTransferReady();
+        }
+        
+        // Hedef şema güncelle
+        function updateTargetSchema(value) {
+            targetSchema = value.trim().toLowerCase() || null;
+            updateSelectedTableInfo();
+        }
+        
+        // Hedef tablo adı güncelle
+        function updateTargetTableName(value) {
+            targetTableName = value.trim().toLowerCase() || null;
+            updateSelectedTableInfo();
+        }
+
+        // Update Selected Table Info
+        function updateSelectedTableInfo() {
+            const infoEl = document.getElementById('selectedTableInfo');
+            const detailsEl = document.getElementById('selectedTableDetails');
+            
+            if (selectedTable) {
+                infoEl.style.display = 'block';
+                
+                // Satır sayısı gösterimi
+                let rowCountDisplay = '';
+                
+                if (selectedTable.loading) {
+                    rowCountDisplay = '<span style="color: var(--accent-warning);">⏳ Satır sayısı hesaplanıyor...</span>';
+                }
+                // Subpartition seçilmişse subpartition satır sayısını göster
+                else if (selectedSubpartition && selectedTable.subpartitionRowCount !== undefined) {
+                    rowCountDisplay = `<span style="color: var(--accent-success);">${formatNumber(selectedTable.subpartitionRowCount)} satır (${selectedSubpartition})</span>`;
+                }
+                // Partition seçilmişse (subpartition yoksa) partition satır sayısını göster
+                else if (selectedPartition && !hasSubpartitions && selectedTable.partitionRowCount !== undefined) {
+                    rowCountDisplay = `<span style="color: var(--accent-postgres);">${formatNumber(selectedTable.partitionRowCount)} satır (${selectedPartition})</span>`;
+                }
+                // Partition seçilmiş ama subpartition var - kullanıcıyı bilgilendir
+                else if (selectedPartition && hasSubpartitions) {
+                    rowCountDisplay = '<span style="color: var(--accent-warning);">⬇️ Subpartition seçin</span>';
+                }
+                // Partition'lı tablo ama henüz seçim yapılmamış
+                else if (selectedTable.isPartitioned && !selectedPartition) {
+                    rowCountDisplay = '<span style="color: var(--text-muted);">⬇️ Partition seçin (count için)</span>';
+                }
+                // Normal tablo
+                else if (selectedTable.rowCount > 0) {
+                    rowCountDisplay = `<span style="color: var(--accent-success);">${formatNumber(selectedTable.rowCount)} satır</span>`;
+                }
+                else {
+                    rowCountDisplay = '<span style="color: var(--text-muted);">-</span>';
+                }
+                
+                // Partition listesi HTML
+                let partitionHtml = '';
+                if (selectedTable.isPartitioned && partitions.length > 0) {
+                    // Subpartition dropdown (partition seçilmişse ve subpartition varsa)
+                    let subpartitionHtml = '';
+                    if (selectedPartition && hasSubpartitions && subpartitions.length > 0) {
+                        subpartitionHtml = `
+                            <div style="margin-top: 1rem;">
+                                <div style="margin-bottom: 0.5rem; display: flex; align-items: center; gap: 0.5rem;">
+                                    <span style="color: var(--accent-success);">📂</span>
+                                    <span style="font-weight: 600;">Subpartition Seçimi</span>
+                                    <span style="font-size: 0.75rem; color: var(--text-muted);">(${subpartitions.length} subpartition)</span>
+                                </div>
+                                <select id="subpartitionSelect" onchange="selectSubpartition(this.value)" 
+                                        style="width: 100%; padding: 0.75rem; background: var(--bg-secondary); border: 1px solid var(--border-color); 
+                                               border-radius: 8px; color: var(--text-primary); font-size: 0.875rem; cursor: pointer;">
+                                    <option value="">📦 Subpartition seçin...</option>
+                                    ${subpartitions.map(sp => `
+                                        <option value="${sp.subpartitionName}" ${selectedSubpartition === sp.subpartitionName ? 'selected' : ''}>
+                                            📂 ${sp.subpartitionName}
+                                        </option>
+                                    `).join('')}
+                                </select>
+                            </div>
+                        `;
+                    }
+                    
+                    // Seçim durumuna göre bilgi mesajı
+                    let selectionInfo = '';
+                    if (selectedSubpartition) {
+                        selectionInfo = `
+                            <div style="margin-top: 0.75rem; padding: 0.75rem; background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.3); border-radius: 8px;">
+                                <div style="display: flex; align-items: center; gap: 0.5rem; color: var(--accent-success);">
+                                    <span>✅</span>
+                                    <span style="font-weight: 600;">Sadece ${selectedSubpartition} subpartition'ı aktarılacak</span>
+                                </div>
+                                <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.25rem;">
+                                    ${selectedPartition} partition'ının alt bölümü • Index/Constraint oluşturulmayacak
+                                </div>
+                            </div>
+                        `;
+                    } else if (selectedPartition) {
+                        selectionInfo = `
+                            <div style="margin-top: 0.75rem; padding: 0.75rem; background: rgba(59, 130, 246, 0.1); border: 1px solid rgba(59, 130, 246, 0.3); border-radius: 8px;">
+                                <div style="display: flex; align-items: center; gap: 0.5rem; color: var(--accent-postgres);">
+                                    <span>✅</span>
+                                    <span style="font-weight: 600;">Sadece ${selectedPartition} partition'ı aktarılacak</span>
+                                </div>
+                                <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.25rem;">
+                                    ${hasSubpartitions ? 'Tüm subpartition\'lar dahil • ' : ''}Index/Constraint oluşturulmayacak
+                                </div>
+                            </div>
+                        `;
+                    }
+                    
+                    partitionHtml = `
+                        <div style="margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border-color);">
+                            <div style="margin-bottom: 0.5rem; display: flex; align-items: center; gap: 0.5rem;">
+                                <span style="color: var(--accent-warning);">📦</span>
+                                <span style="font-weight: 600;">Partition Seçimi</span>
+                                <span style="font-size: 0.75rem; color: var(--text-muted);">(${partitions.length} partition${hasSubpartitions ? ' + subpartition' : ''})</span>
+                            </div>
+                            <select id="partitionSelect" onchange="selectPartition(this.value)" 
+                                    style="width: 100%; padding: 0.75rem; background: var(--bg-secondary); border: 1px solid var(--border-color); 
+                                           border-radius: 8px; color: var(--text-primary); font-size: 0.875rem; cursor: pointer;">
+                                <option value="">📋 Partition seçin...</option>
+                                ${partitions.map(p => `
+                                    <option value="${p.partitionName}" ${selectedPartition === p.partitionName ? 'selected' : ''}>
+                                        📦 ${p.partitionName}
+                                    </option>
+                                `).join('')}
+                            </select>
+                            ${subpartitionHtml}
+                            ${selectionInfo}
+                            ${!selectedPartition ? `
+                            <div style="margin-top: 0.5rem; font-size: 0.75rem; color: var(--text-muted);">
+                                💡 Belirli bir partition${hasSubpartitions ? ' veya subpartition' : ''} seçerek sadece o bölümü aktarabilirsiniz.
+                            </div>
+                            ` : ''}
+                            
+                            <!-- HEDEFTE PARTITION OLUŞTURMA SEÇENEĞİ -->
+                            ${selectedPartition && partitioningInfo ? `
+                            <div style="margin-top: 1rem; padding: 1rem; background: rgba(168, 85, 247, 0.1); border: 1px solid rgba(168, 85, 247, 0.3); border-radius: 8px;">
+                                <label style="display: flex; align-items: center; gap: 0.75rem; cursor: pointer;">
+                                    <input type="checkbox" id="createPartitionInTarget" 
+                                           onchange="createPartitionInTarget = this.checked; updateSelectedTableInfo();"
+                                           ${createPartitionInTarget ? 'checked' : ''}
+                                           style="width: 18px; height: 18px; cursor: pointer;">
+                                    <div>
+                                        <div style="font-weight: 600; color: var(--accent-postgres);">
+                                            🗂️ Hedefte de Partition Oluştur
+                                        </div>
+                                        <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.25rem;">
+                                            PostgreSQL'de ${partitioningInfo.partitionType} partition yapısı oluşturur
+                                        </div>
+                                    </div>
+                                </label>
+                                ${createPartitionInTarget ? `
+                                <div style="margin-top: 0.75rem; padding: 0.75rem; background: var(--bg-secondary); border-radius: 6px; font-size: 0.75rem;">
+                                    <div style="margin-bottom: 0.5rem;">
+                                        <span style="color: var(--text-muted);">Partition Tipi:</span>
+                                        <span style="color: var(--accent-warning); font-weight: 600;">${partitioningInfo.partitionType}</span>
+                                    </div>
+                                    <div style="margin-bottom: 0.5rem;">
+                                        <span style="color: var(--text-muted);">Key Kolonları:</span>
+                                        <span style="color: var(--accent-success); font-family: 'JetBrains Mono', monospace;">
+                                            ${partitioningInfo.partitionKeyColumns.join(', ')}
+                                        </span>
+                                    </div>
+                                    ${selectedTable.partitionHighValue ? `
+                                    <div>
+                                        <span style="color: var(--text-muted);">HIGH_VALUE:</span>
+                                        <span style="color: var(--text-secondary); font-family: 'JetBrains Mono', monospace; font-size: 0.7rem;">
+                                            ${selectedTable.partitionHighValue.substring(0, 50)}${selectedTable.partitionHighValue.length > 50 ? '...' : ''}
+                                        </span>
+                                    </div>
+                                    ` : ''}
+                                </div>
+                                ` : ''}
+                            </div>
+                            ` : ''}
+                        </div>
+                    `;
+                }
+                    
+                detailsEl.innerHTML = `
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <div>
+                            <div style="font-family: 'JetBrains Mono', monospace; font-size: 1.125rem; margin-bottom: 0.5rem;">
+                                ${selectedTable.schemaName}.${selectedTable.tableName}
+                                ${selectedTable.isPartitioned ? '<span style="background: var(--accent-warning); color: #000; padding: 0.125rem 0.5rem; border-radius: 4px; font-size: 0.625rem; margin-left: 0.5rem;">PARTITIONED</span>' : ''}
+                                ${hasSubpartitions ? '<span style="background: var(--accent-success); color: #fff; padding: 0.125rem 0.5rem; border-radius: 4px; font-size: 0.625rem; margin-left: 0.25rem;">COMPOSITE</span>' : ''}
+                            </div>
+                            <div style="color: var(--text-muted); font-size: 0.875rem;">
+                                ${rowCountDisplay}
+                            </div>
+                        </div>
+                        <div style="font-size: 2rem;">${selectedTable.loading ? '⏳' : (selectedTable.isPartitioned ? '📦' : '✅')}</div>
+                    </div>
+                    ${partitionHtml}
+                `;
+                
+                // Update transfer section - subpartition varsa ekle
+                let sourceTableText = `${selectedTable.schemaName}.${selectedTable.tableName}`;
+                if (selectedSubpartition) {
+                    sourceTableText += ` SUBPARTITION(${selectedSubpartition})`;
+                } else if (selectedPartition) {
+                    sourceTableText += ` PARTITION(${selectedPartition})`;
+                }
+                document.getElementById('sourceTableName').textContent = sourceTableText;
+                
+                // Hedef şema ve tablo: Kullanıcının girdiği veya Oracle'dan alınan (küçük harfli)
+                const effectiveTargetSchema = targetSchema || selectedTable.schemaName.toLowerCase();
+                const effectiveTargetTable = targetTableName || selectedTable.tableName.toLowerCase();
+                document.getElementById('targetTableName').textContent = `${effectiveTargetSchema}.${effectiveTargetTable}`;
+            } else {
+                infoEl.style.display = 'none';
+            }
+        }
+
+        // Check if ready for transfer
+        function checkTransferReady() {
+            const transferCard = document.getElementById('transferCard');
+            const transferBtn = document.getElementById('transferBtn');
+            
+            if (selectedTable) {
+                transferCard.style.cssText = 'display: block !important;';
+                transferBtn.disabled = !oracleConnected || !postgresConnected;
+            } else {
+                transferCard.style.cssText = 'display: none !important;';
+                transferBtn.disabled = true;
+            }
+        }
+
+        // Start Transfer
+        async function startTransfer() {
+            if (!selectedTable) {
+                showAlert('Lütfen bir tablo seçin', 'warning');
+                return;
+            }
+
+            const btn = document.getElementById('transferBtn');
+            btn.disabled = true;
+            btn.innerHTML = '<div class="spinner"></div> Başlatılıyor...';
+
+            // Show progress
+            document.getElementById('progressSection').style.display = 'block';
+            document.getElementById('totalRows').textContent = formatNumber(selectedTable.rowCount);
+            document.getElementById('processedRows').textContent = '0';
+            document.getElementById('progressFill').style.width = '0%';
+            document.getElementById('progressStats').textContent = '0%';
+
+            try {
+                // Job adı - subpartition veya partition varsa ekle
+                let jobName = `Transfer ${selectedTable.schemaName}.${selectedTable.tableName}`;
+                let jobDesc = 'Single table transfer';
+                
+                if (selectedSubpartition) {
+                    jobName += ` (${selectedSubpartition})`;
+                    jobDesc = `Subpartition transfer: ${selectedPartition}/${selectedSubpartition}`;
+                } else if (selectedPartition) {
+                    jobName += ` (${selectedPartition})`;
+                    jobDesc = `Partition transfer: ${selectedPartition}`;
+                }
+                
+                // Satır sayısı - subpartition > partition > tablo
+                let rowCount = selectedTable.rowCount;
+                if (selectedSubpartition && selectedTable.subpartitionRowCount) {
+                    rowCount = selectedTable.subpartitionRowCount;
+                } else if (selectedPartition && selectedTable.partitionRowCount) {
+                    rowCount = selectedTable.partitionRowCount;
+                }
+                
+                // Update progress display with correct row count
+                document.getElementById('totalRows').textContent = formatNumber(rowCount);
+                
+                // Create job
+                const jobResponse = await fetch('/api/migration', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        name: jobName,
+                        description: jobDesc,
+                        sourceConnectionString: document.getElementById('oracleConnStr').value,
+                        targetConnectionString: document.getElementById('postgresConnStr').value,
+                        settings: {
+                            parallelWorkers: 1,
+                            batchSize: parseInt(document.getElementById('batchSize').value),
+                            migrateSchema: document.getElementById('createTable').checked,
+                            migrateIndexes: false,
+                            migrateConstraints: false,
+                            migrateSequences: false,
+                            truncateTargetTables: document.getElementById('truncateTarget').checked,
+                            continueOnError: true,
+                            includeTables: [selectedTable.tableName],
+                            includeSchemas: [selectedTable.schemaName],
+                            targetSchema: targetSchema || selectedTable.schemaName.toLowerCase(), // Hedef şema
+                            targetTableName: targetTableName || selectedTable.tableName.toLowerCase(), // Hedef tablo adı
+                            selectedPartition: selectedPartition || null,       // Partition bilgisi
+                            selectedSubpartition: selectedSubpartition || null, // Subpartition bilgisi
+                            // Hedefte partition oluşturma ayarları
+                            createPartitionInTarget: createPartitionInTarget,
+                            partitionType: partitioningInfo?.partitionType || null,
+                            partitionKeyColumns: partitioningInfo?.partitionKeyColumns || [],
+                            partitionHighValue: selectedTable.partitionHighValue || null
+                        }
+                    })
+                });
+
+                if (!jobResponse.ok) {
+                    const errText = await jobResponse.text();
+                    throw new Error(`Job oluşturulamadı: ${errText}`);
+                }
+
+                const job = await jobResponse.json();
+                currentJobId = job.id;
+                console.log('Job created:', job);
+
+                // Subscribe to updates (optional - don't block transfer if fails)
+                try {
+                    if (signalRConnection?.state === signalR.HubConnectionState.Connected) {
+                        await signalRConnection.invoke('JoinJob', String(job.id));
+                        console.log('Joined job group:', job.id);
+                    }
+                } catch (signalRErr) {
+                    console.warn('SignalR subscribe warning (transfer will continue):', signalRErr);
+                }
+
+                // Analyze
+                const analyzeResponse = await fetch(`/api/migration/${job.id}/analyze`, { method: 'POST' });
+                if (!analyzeResponse.ok) {
+                    const errText = await analyzeResponse.text();
+                    throw new Error(`Analiz başarısız: ${errText}`);
+                }
+                console.log('Analyze completed');
+
+                // Start
+                const startResponse = await fetch(`/api/migration/${job.id}/start`, { method: 'POST' });
+                if (!startResponse.ok) {
+                    const errText = await startResponse.text();
+                    throw new Error(`Başlatma başarısız: ${errText}`);
+                }
+                console.log('Migration started');
+
+                btn.innerHTML = '⏳ Aktarım devam ediyor...';
+                startTimer();
+                
+                // Start polling for progress (fallback for SignalR)
+                startPolling(job.id);
+
+            } catch (err) {
+                console.error('Transfer error:', err);
+                showAlert('Aktarım başlatılamadı: ' + err.message, 'error');
+                btn.disabled = false;
+                btn.innerHTML = '▶️ Aktarımı Başlat';
+            }
+        }
+
+        // Update progress
+        function updateProgress(progress) {
+            if (!progress) return;
+            
+            document.getElementById('processedRows').textContent = formatNumber(progress.processedRows || 0);
+            const pct = progress.progressPercentage || 0;
+            document.getElementById('progressFill').style.width = pct + '%';
+            document.getElementById('progressStats').textContent = pct.toFixed(1) + '%';
+            document.getElementById('speed').textContent = formatNumber(progress.rowsPerSecond || 0) + '/s';
+
+            if (progress.status === 'Completed') {
+                stopPolling();
+                document.getElementById('progressTitle').textContent = '✅ Aktarım tamamlandı!';
+                document.getElementById('transferBtn').disabled = false;
+                document.getElementById('transferBtn').innerHTML = '▶️ Aktarımı Başlat';
+                stopTimer();
+                showAlert('Tablo başarıyla aktarıldı! 🎉', 'success');
+            } else if (progress.status === 'Failed') {
+                stopPolling();
+                document.getElementById('progressTitle').textContent = '❌ Aktarım başarısız!';
+                document.getElementById('transferBtn').disabled = false;
+                document.getElementById('transferBtn').innerHTML = '▶️ Aktarımı Başlat';
+                stopTimer();
+                showAlert('Aktarım sırasında hata oluştu', 'error');
+            }
+        }
+
+        function updateTableProgress(progress) {
+            // Update if needed
+        }
+
+        // Timer
+        let timerInterval = null;
+        let startTime = null;
+
+        function startTimer() {
+            startTime = Date.now();
+            timerInterval = setInterval(() => {
+                const elapsed = Math.floor((Date.now() - startTime) / 1000);
+                const mins = Math.floor(elapsed / 60).toString().padStart(2, '0');
+                const secs = (elapsed % 60).toString().padStart(2, '0');
+                document.getElementById('elapsed').textContent = `${mins}:${secs}`;
+            }, 1000);
+        }
+
+        function stopTimer() {
+            if (timerInterval) {
+                clearInterval(timerInterval);
+                timerInterval = null;
+            }
+        }
+
+        // Polling for progress (fallback when SignalR doesn't work)
+        let pollingInterval = null;
+
+        function startPolling(jobId) {
+            if (pollingInterval) clearInterval(pollingInterval);
+            
+            pollingInterval = setInterval(async () => {
+                try {
+                    const response = await fetch(`/api/migration/${jobId}`);
+                    if (response.ok) {
+                        const job = await response.json();
+                        console.log('Polling job status:', job.status, 'Processed:', job.processedRows);
+                        
+                        // Update progress UI
+                        document.getElementById('processedRows').textContent = formatNumber(job.processedRows);
+                        const percentage = job.totalRows > 0 ? (job.processedRows / job.totalRows * 100) : 0;
+                        document.getElementById('progressFill').style.width = percentage + '%';
+                        document.getElementById('progressStats').textContent = percentage.toFixed(1) + '%';
+                        document.getElementById('speed').textContent = formatNumber(job.rowsPerSecond || 0) + '/s';
+                        
+                        if (job.status === 'Completed') {
+                            stopPolling();
+                            document.getElementById('progressTitle').textContent = '✅ Aktarım tamamlandı!';
+                            document.getElementById('progressFill').style.width = '100%';
+                            document.getElementById('progressStats').textContent = '100%';
+                            document.getElementById('transferBtn').disabled = false;
+                            document.getElementById('transferBtn').innerHTML = '▶️ Aktarımı Başlat';
+                            stopTimer();
+                            showAlert('Tablo başarıyla aktarıldı! 🎉', 'success');
+                        } else if (job.status === 'Failed') {
+                            stopPolling();
+                            document.getElementById('progressTitle').textContent = '❌ Aktarım başarısız!';
+                            document.getElementById('transferBtn').disabled = false;
+                            document.getElementById('transferBtn').innerHTML = '▶️ Aktarımı Başlat';
+                            stopTimer();
+                            showAlert('Aktarım sırasında hata oluştu: ' + (job.errorMessage || ''), 'error');
+                        }
+                    }
+                } catch (err) {
+                    console.error('Polling error:', err);
+                }
+            }, 1000); // Poll every 1 second
+        }
+
+        function stopPolling() {
+            if (pollingInterval) {
+                clearInterval(pollingInterval);
+                pollingInterval = null;
+            }
+        }
+
+        // Load pending jobs (paused, failed)
+        async function loadPendingJobs() {
+            try {
+                const response = await fetch('/api/migration');
+                if (response.ok) {
+                    const allJobs = await response.json();
+                    // Filter to only show resumable jobs (Paused or Failed)
+                    pendingJobs = allJobs.filter(j => 
+                        j.status === 'Paused' || j.status === 'Failed' || j.status === 'InProgress'
+                    );
+                    renderPendingJobs();
+                }
+            } catch (err) {
+                console.error('Failed to load pending jobs:', err);
+            }
+        }
+
+        // Render pending jobs list
+        function renderPendingJobs() {
+            const card = document.getElementById('pendingJobsCard');
+            const listEl = document.getElementById('pendingJobsList');
+            
+            if (pendingJobs.length === 0) {
+                card.style.display = 'none';
+                return;
+            }
+            
+            card.style.display = 'block';
+            
+            listEl.innerHTML = pendingJobs.map(job => {
+                const statusClass = job.status === 'Failed' ? 'failed' : 
+                                   job.status === 'InProgress' ? 'in-progress' : 'paused';
+                const statusIcon = job.status === 'Failed' ? '❌' : 
+                                  job.status === 'InProgress' ? '⏳' : '⏸️';
+                const statusText = job.status === 'Failed' ? 'Başarısız' : 
+                                  job.status === 'InProgress' ? 'Devam Ediyor' : 'Duraklatıldı';
+                
+                const progress = job.progressPercentage || 0;
+                const canResume = job.status === 'Paused' || job.status === 'Failed';
+                const canDelete = job.status !== 'InProgress';
+                
+                return `
+                    <div class="job-item ${statusClass}">
+                        <div class="job-item-info">
+                            <div class="job-item-name">${job.name}</div>
+                            <div class="job-item-meta">
+                                <span class="status-badge ${statusClass}">${statusIcon} ${statusText}</span>
+                                <span>📊 ${formatNumber(job.processedRows)} / ${formatNumber(job.totalRows)} satır</span>
+                                <span>📅 ${new Date(job.createdAt).toLocaleString('tr-TR')}</span>
+                            </div>
+                            <div class="job-item-progress">
+                                <div class="job-item-progress-bar">
+                                    <div class="job-item-progress-fill" style="width: ${progress}%"></div>
+                                </div>
+                                <span style="font-size: 0.75rem; color: var(--text-muted);">${progress.toFixed(1)}%</span>
+                            </div>
+                            ${job.lastError ? `<div style="font-size: 0.75rem; color: var(--accent-danger); margin-top: 0.5rem;">⚠️ ${job.lastError}</div>` : ''}
+                        </div>
+                        <div class="job-item-actions">
+                            ${canResume ? `
+                                <button class="btn btn-success btn-icon" onclick="resumeJob('${job.id}')" title="Devam Et">
+                                    ▶️
+                                </button>
+                            ` : ''}
+                            ${canDelete ? `
+                                <button class="btn btn-secondary btn-icon" onclick="deleteJob('${job.id}')" title="Sil">
+                                    🗑️
+                                </button>
+                            ` : ''}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // Resume a paused/failed job
+        async function resumeJob(jobId) {
+            try {
+                showAlert('İş devam ettiriliyor...', 'warning');
+                
+                const response = await fetch(`/api/migration/${jobId}/resume`, { method: 'POST' });
+                
+                if (response.ok) {
+                    const job = await response.json();
+                    currentJobId = job.id;
+                    
+                    // Show progress section
+                    document.getElementById('transferCard').style.cssText = 'display: block !important;';
+                    document.getElementById('progressSection').style.display = 'block';
+                    document.getElementById('totalRows').textContent = formatNumber(job.totalRows);
+                    document.getElementById('processedRows').textContent = formatNumber(job.processedRows);
+                    
+                    const pct = job.progressPercentage || 0;
+                    document.getElementById('progressFill').style.width = pct + '%';
+                    document.getElementById('progressStats').textContent = pct.toFixed(1) + '%';
+                    document.getElementById('progressTitle').textContent = '▶️ Aktarım devam ediyor...';
+                    
+                    // Update transfer button
+                    const btn = document.getElementById('transferBtn');
+                    btn.disabled = true;
+                    btn.innerHTML = '⏳ Aktarım devam ediyor...';
+                    
+                    // Start polling
+                    startTimer();
+                    startPolling(jobId);
+                    
+                    showAlert('İş kaldığı yerden devam ediyor!', 'success');
+                    
+                    // Refresh pending jobs list
+                    loadPendingJobs();
+                } else {
+                    const errText = await response.text();
+                    showAlert('Devam ettirilemedi: ' + errText, 'error');
+                }
+            } catch (err) {
+                console.error('Resume error:', err);
+                showAlert('Hata: ' + err.message, 'error');
+            }
+        }
+
+        // Delete a job
+        async function deleteJob(jobId) {
+            if (!confirm('Bu işi silmek istediğinize emin misiniz?')) {
+                return;
+            }
+            
+            try {
+                const response = await fetch(`/api/migration/${jobId}`, { method: 'DELETE' });
+                
+                if (response.ok || response.status === 204) {
+                    showAlert('İş silindi', 'success');
+                    loadPendingJobs();
+                } else {
+                    const errText = await response.text();
+                    showAlert('Silinemedi: ' + errText, 'error');
+                }
+            } catch (err) {
+                console.error('Delete error:', err);
+                showAlert('Hata: ' + err.message, 'error');
+            }
+        }
+
+        // Utility functions
+        function formatNumber(num) {
+            if (num >= 1000000000) return (num / 1000000000).toFixed(1) + 'B';
+            if (num >= 1000000) return (num / 1000000).toFixed(1) + 'M';
+            if (num >= 1000) return (num / 1000).toFixed(1) + 'K';
+            return num?.toString() || '0';
+        }
+
+        function showAlert(message, type) {
+            const alert = document.createElement('div');
+            alert.className = `alert alert-${type}`;
+            alert.innerHTML = message;
+            alert.style.position = 'fixed';
+            alert.style.top = '80px';
+            alert.style.right = '20px';
+            alert.style.zIndex = '1000';
+            alert.style.minWidth = '300px';
+            
+            document.body.appendChild(alert);
+            
+            setTimeout(() => {
+                alert.style.opacity = '0';
+                alert.style.transition = 'opacity 0.3s';
+                setTimeout(() => alert.remove(), 300);
+            }, 3000);
+        }
+    </script>
+</body>
+</html>
+

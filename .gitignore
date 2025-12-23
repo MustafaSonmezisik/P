@@ -1,0 +1,64 @@
+##################################
+# .NET / Build outputs
+##################################
+bin/
+obj/
+**/bin/
+**/obj/
+
+##################################
+# Visual Studio / Rider / VS Code
+##################################
+.vs/
+.idea/
+.vscode/*
+!.vscode/settings.json
+!.vscode/launch.json
+!.vscode/tasks.json
+
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+##################################
+# .NET artifacts
+##################################
+*.dll
+*.exe
+*.pdb
+*.cache
+*.deps.json
+*.runtimeconfig.json
+
+##################################
+# Publish / Packages
+##################################
+publish/
+artifacts/
+
+##################################
+# Logs
+##################################
+*.log
+
+##################################
+# OS files
+##################################
+.DS_Store
+Thumbs.db
+
+##################################
+# NuGet
+##################################
+*.nupkg
+# packages/   # (packages klasörünü genelde commit etmiyoruz)
+
+##################################
+# Environment / Secrets
+##################################
+.env
+.env.*
+appsettings.Development.json
+appsettings.Local.json
+secrets.json

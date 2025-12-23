@@ -1,0 +1,80 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
+  <metadata>
+    <id>Hangfire.NetCore</id>
+    <version>1.8.22</version>
+    <title>Hangfire .NET Core's Worker Service Support</title>
+    <authors>Sergey Odinokov</authors>
+    <owners>HangfireIO, odinserj</owners>
+    <requireLicenseAcceptance>false</requireLicenseAcceptance>
+    <license type="file">LICENSE.md</license>
+    <licenseUrl>https://aka.ms/deprecateLicenseUrl</licenseUrl>
+    <icon>icon.png</icon>
+    <projectUrl>https://www.hangfire.io/</projectUrl>
+    <description>.NET Core's Worker Service host support for Hangfire, a background job framework for .NET applications.</description>
+    <releaseNotes>Release notes are available in our blog https://www.hangfire.io/blog/
+Please see https://docs.hangfire.io/en/latest/upgrade-guides/upgrading-to-hangfire-1.8.html to learn how to upgrade.
+
+1.8.10
+• Project – Enable NuGet package and DLL signing with a company certificate.
+• Project – Require NuGet package signature validation on restore for dependencies.
+• Project – Add `HangfireIO` as a package owner.
+
+1.8.9
+• Project – Enable full source link support with embedded symbols and repository-based sources.
+• Project – Enable repeatable package restore using a lock file.
+
+1.8.6
+• Fixed – Include assembly information to the Hangfire.NetCore assembly.
+
+1.8.4
+• Changed – Send the stop signal earlier in the shutdown pipeline when hosting in .NET Core 3.1 or higher.
+• Changed – Set processing server to null in hosted service to avoid `ObjectDisposedException`.
+• Fixed – Other `IHostedService` implementations can block Hangfire server from being stopped.
+      
+1.8.1
+• Fixed – Add `net461` target for Hangfire.NetCore package to avoid missing method exceptions.
+
+1.8.0
+• Added – `IApplicationBuilder.UseHangfireServer` that accepts custom factory for `IBackgroundProcessingServer`.
+• Added – `net451` and `netstandard1.3` targets for the package.
+• Changed – Use `netstandard2.1` target instead of `netcoreapp3.0` for the package.
+• Changed – Send the "stop" signal earlier when the host supports .NET Standard 2.1.
+• Changed – Don't throw `ObjectDisposedException` when hosted service is disposed twice.</releaseNotes>
+    <copyright>Copyright © 2019-2025 Hangfire OÜ</copyright>
+    <tags>hangfire netcore</tags>
+    <repository type="git" url="https://github.com/HangfireIO/Hangfire.git" commit="1908476bc5406c9c5102323dd4396d214861d558" />
+    <dependencies>
+      <group targetFramework=".NETFramework4.5.1">
+        <dependency id="Microsoft.Extensions.DependencyInjection.Abstractions" version="1.0.0" />
+        <dependency id="Microsoft.Extensions.Logging.Abstractions" version="1.0.0" />
+        <dependency id="Hangfire.Core" version="[1.8.22]" />
+      </group>
+      <group targetFramework=".NETFramework4.6.1">
+        <dependency id="Microsoft.Extensions.DependencyInjection.Abstractions" version="2.0.0" />
+        <dependency id="Microsoft.Extensions.Hosting.Abstractions" version="2.0.0" />
+        <dependency id="Microsoft.Extensions.Logging.Abstractions" version="2.0.0" />
+        <dependency id="Hangfire.Core" version="[1.8.22]" />
+      </group>
+      <group targetFramework=".NETStandard1.3">
+        <dependency id="NETStandard.Library" version="1.6.0" />
+        <dependency id="System.ComponentModel" version="4.0.1" />
+        <dependency id="Microsoft.Extensions.DependencyInjection.Abstractions" version="1.0.0" />
+        <dependency id="Microsoft.Extensions.Logging.Abstractions" version="1.0.0" />
+        <dependency id="Hangfire.Core" version="[1.8.22]" />
+      </group>
+      <group targetFramework=".NETStandard2.0">
+        <dependency id="Microsoft.Extensions.DependencyInjection.Abstractions" version="2.0.0" />
+        <dependency id="Microsoft.Extensions.Hosting.Abstractions" version="2.0.0" />
+        <dependency id="Microsoft.Extensions.Logging.Abstractions" version="2.0.0" />
+        <dependency id="Hangfire.Core" version="[1.8.22]" />
+      </group>
+      <group targetFramework=".NETStandard2.1">
+        <dependency id="Microsoft.Extensions.DependencyInjection.Abstractions" version="3.0.0" />
+        <dependency id="Microsoft.Extensions.Hosting.Abstractions" version="3.0.0" />
+        <dependency id="Microsoft.Extensions.Logging.Abstractions" version="3.0.0" />
+        <dependency id="Hangfire.Core" version="[1.8.22]" />
+      </group>
+    </dependencies>
+  </metadata>
+</package>

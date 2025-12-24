@@ -262,7 +262,8 @@ public class OracleService : IOracleService
 
     /// <summary>
     /// BÜYÜK VERİ İÇİN: Primary key cursor bazlı okuma
-    /// ROW_NUMBER'dan 10-100x daha hızlı çünkü her seferinde sadece son key'den sonrasını tarar
+    /// Numeric primary key'ler için range-based yaklaşım (ORDER BY'dan 10-100x daha hızlı)
+    /// String primary key'ler için ORDER BY kullanır (index varsa hızlı)
     /// </summary>
     public async IAsyncEnumerable<(Dictionary<string, object?> Row, string? LastKeyValue)> ReadDataWithCursorAsync(
         string connectionString,
@@ -287,6 +288,41 @@ public class OracleService : IOracleService
                         primaryKeyType.StartsWith("INTEGER", StringComparison.OrdinalIgnoreCase) ||
                         primaryKeyType.StartsWith("DECIMAL", StringComparison.OrdinalIgnoreCase);
         
+        // NUMERIC PRIMARY KEY İÇİN: Min/Max değerlerini al (MUTLAKA hesapla, ORDER BY kullanma!)
+        decimal? minValue = null;
+        decimal? maxValue = null;
+        bool minMaxCalculated = false;
+        
+        // Numeric primary key varsa, mutlaka min/max hesapla (ORDER BY'dan kaçınmak için)
+        if (isNumeric)
+        {
+            // Min/Max değerlerini al - bu sadece bir kere yapılır ve çok hızlıdır
+            await using var minMaxCommand = connection.CreateCommand();
+            minMaxCommand.BindByName = true;
+            minMaxCommand.CommandTimeout = 0;
+            minMaxCommand.CommandText = $@"
+                SELECT 
+                    MIN(""{primaryKeyColumn}""),
+                    MAX(""{primaryKeyColumn}"")
+                FROM ""{schemaName}"".""{tableName}""";
+            
+            await using var minMaxReader = await minMaxCommand.ExecuteReaderAsync(cancellationToken);
+            if (await minMaxReader.ReadAsync(cancellationToken))
+            {
+                if (!minMaxReader.IsDBNull(0) && !minMaxReader.IsDBNull(1))
+                {
+                    minValue = minMaxReader.GetDecimal(0);
+                    maxValue = minMaxReader.GetDecimal(1);
+                    minMaxCalculated = true;
+                    // Eğer lastKeyValue yoksa, min'den başla
+                    if (string.IsNullOrEmpty(currentLastKey))
+                    {
+                        currentLastKey = minValue.Value.ToString();
+                    }
+                }
+            }
+        }
+        
         while (hasMoreData && !cancellationToken.IsCancellationRequested)
         {
             await using var command = connection.CreateCommand();
@@ -294,34 +330,76 @@ public class OracleService : IOracleService
             command.FetchSize = batchSize * 1024; // Buffer optimizasyonu
             command.CommandTimeout = 0; // Sınırsız timeout - büyük veri için
             
-            // Cursor-based query: Primary key > last_value ORDER BY primary key
-            if (string.IsNullOrEmpty(currentLastKey))
+            // NUMERIC PRIMARY KEY İÇİN: Range-based query (ORDER BY YOK, çok daha hızlı!)
+            if (isNumeric && minMaxCalculated && minValue.HasValue && maxValue.HasValue)
             {
-                // İlk batch - tüm veriden başla
+                // Range-based: currentLastKey ile currentLastKey + batchSize arası
+                // Bu yaklaşım ORDER BY'dan çok daha hızlıdır çünkü index kullanır
+                var currentKey = Convert.ToDecimal(currentLastKey);
+                var nextKey = currentKey + batchSize;
+                
+                // Max değerini aşmamak için kontrol et
+                // <= kullanarak son değeri de dahil et (inclusive için +1)
+                if (nextKey > maxValue.Value)
+                {
+                    nextKey = maxValue.Value + 1; // Inclusive için +1
+                }
+                
+                // Range-based query - ORDER BY YOK (büyük veride çok yavaş!)
+                // Index kullanarak direkt range'i tarar, sorting yapmaz - çok daha hızlı
+                command.CommandText = $@"
+                    SELECT * FROM ""{schemaName}"".""{tableName}""
+                    WHERE ""{primaryKeyColumn}"" >= :p_start_key 
+                      AND ""{primaryKeyColumn}"" < :p_end_key";
+                
+                command.Parameters.Add(new OracleParameter("p_start_key", currentKey));
+                command.Parameters.Add(new OracleParameter("p_end_key", nextKey));
+            }
+            // STRING PRIMARY KEY: ORDER BY kullan (numeric değilse)
+            else if (!isNumeric && string.IsNullOrEmpty(currentLastKey))
+            {
+                // İlk batch - tüm veriden başla (STRING primary key için)
                 command.CommandText = $@"
                     SELECT * FROM ""{schemaName}"".""{tableName}""
                     ORDER BY ""{primaryKeyColumn}""
                     FETCH FIRST :p_batch_size ROWS ONLY";
                 command.Parameters.Add(new OracleParameter("p_batch_size", batchSize));
             }
-            else
+            else if (!isNumeric)
             {
-                // Sonraki batch'ler - son key'den devam et
+                // Sonraki batch'ler - son key'den devam et (STRING primary key için)
                 command.CommandText = $@"
                     SELECT * FROM ""{schemaName}"".""{tableName}""
                     WHERE ""{primaryKeyColumn}"" > :p_last_key
                     ORDER BY ""{primaryKeyColumn}""
                     FETCH FIRST :p_batch_size ROWS ONLY";
                 
-                if (isNumeric)
+                command.Parameters.Add(new OracleParameter("p_last_key", currentLastKey));
+                command.Parameters.Add(new OracleParameter("p_batch_size", batchSize));
+            }
+            else
+            {
+                // Numeric ama min/max hesaplanamadı - fallback olarak ORDER BY kullan
+                // (Bu durum normalde olmamalı ama güvenlik için)
+                if (string.IsNullOrEmpty(currentLastKey))
                 {
-                    command.Parameters.Add(new OracleParameter("p_last_key", Convert.ToDecimal(currentLastKey)));
+                    command.CommandText = $@"
+                        SELECT * FROM ""{schemaName}"".""{tableName}""
+                        ORDER BY ""{primaryKeyColumn}""
+                        FETCH FIRST :p_batch_size ROWS ONLY";
+                    command.Parameters.Add(new OracleParameter("p_batch_size", batchSize));
                 }
                 else
                 {
-                    command.Parameters.Add(new OracleParameter("p_last_key", currentLastKey));
+                    command.CommandText = $@"
+                        SELECT * FROM ""{schemaName}"".""{tableName}""
+                        WHERE ""{primaryKeyColumn}"" > :p_last_key
+                        ORDER BY ""{primaryKeyColumn}""
+                        FETCH FIRST :p_batch_size ROWS ONLY";
+                    
+                    command.Parameters.Add(new OracleParameter("p_last_key", Convert.ToDecimal(currentLastKey)));
+                    command.Parameters.Add(new OracleParameter("p_batch_size", batchSize));
                 }
-                command.Parameters.Add(new OracleParameter("p_batch_size", batchSize));
             }
             
             await using var reader = await command.ExecuteReaderAsync(CommandBehavior.SequentialAccess, cancellationToken);
@@ -342,6 +420,24 @@ public class OracleService : IOracleService
             }
             
             var rowsInBatch = 0;
+            var isRangeBased = isNumeric && minMaxCalculated && minValue.HasValue && maxValue.HasValue;
+            decimal? rangeEndKey = null; // Range-based query için end key'i sakla
+            
+            // Range-based query için end key'i hesapla
+            if (isRangeBased)
+            {
+                var currentKey = Convert.ToDecimal(currentLastKey);
+                var nextKey = currentKey + batchSize;
+                if (nextKey > maxValue!.Value)
+                {
+                    rangeEndKey = maxValue.Value + 1; // Inclusive için +1
+                }
+                else
+                {
+                    rangeEndKey = nextKey;
+                }
+            }
+            
             while (await reader.ReadAsync(cancellationToken))
             {
                 var row = new Dictionary<string, object?>(columnNames.Length);
@@ -360,8 +456,29 @@ public class OracleService : IOracleService
                 rowsInBatch++;
             }
             
-            // Eğer batchSize'dan az satır geldiyse, tablo bitti
-            hasMoreData = rowsInBatch >= batchSize;
+            // NUMERIC RANGE-BASED: Bir sonraki range'e geç
+            if (isRangeBased && rangeEndKey.HasValue)
+            {
+                // Range sonuna ulaştık, bir sonraki range'e geç
+                var nextStartKey = rangeEndKey.Value;
+                
+                // Max değerini aştıysak, tablo bitti
+                if (nextStartKey > maxValue!.Value)
+                {
+                    hasMoreData = false;
+                }
+                else
+                {
+                    // Bir sonraki range için currentLastKey'i güncelle
+                    currentLastKey = nextStartKey.ToString();
+                    hasMoreData = true;
+                }
+            }
+            // ORDER BY YAKLAŞIMI: Eğer batchSize'dan az satır geldiyse, tablo bitti
+            else
+            {
+                hasMoreData = rowsInBatch >= batchSize;
+            }
         }
     }
 
@@ -762,6 +879,41 @@ public class OracleService : IOracleService
                         primaryKeyType.StartsWith("INTEGER", StringComparison.OrdinalIgnoreCase) ||
                         primaryKeyType.StartsWith("DECIMAL", StringComparison.OrdinalIgnoreCase);
         
+        // NUMERIC PRIMARY KEY İÇİN: Min/Max değerlerini al (MUTLAKA hesapla, ORDER BY kullanma!)
+        decimal? minValue = null;
+        decimal? maxValue = null;
+        bool minMaxCalculated = false;
+        
+        // Numeric primary key varsa, mutlaka min/max hesapla (ORDER BY'dan kaçınmak için)
+        if (isNumeric)
+        {
+            // Min/Max değerlerini al - partition içinden
+            await using var minMaxCommand = connection.CreateCommand();
+            minMaxCommand.BindByName = true;
+            minMaxCommand.CommandTimeout = 0;
+            minMaxCommand.CommandText = $@"
+                SELECT 
+                    MIN(""{primaryKeyColumn}""),
+                    MAX(""{primaryKeyColumn}"")
+                FROM ""{schemaName}"".""{tableName}"" PARTITION(""{partitionName}"")";
+            
+            await using var minMaxReader = await minMaxCommand.ExecuteReaderAsync(cancellationToken);
+            if (await minMaxReader.ReadAsync(cancellationToken))
+            {
+                if (!minMaxReader.IsDBNull(0) && !minMaxReader.IsDBNull(1))
+                {
+                    minValue = minMaxReader.GetDecimal(0);
+                    maxValue = minMaxReader.GetDecimal(1);
+                    minMaxCalculated = true;
+                    // Eğer lastKeyValue yoksa, min'den başla
+                    if (string.IsNullOrEmpty(currentLastKey))
+                    {
+                        currentLastKey = minValue.Value.ToString();
+                    }
+                }
+            }
+        }
+        
         while (hasMoreData && !cancellationToken.IsCancellationRequested)
         {
             await using var command = connection.CreateCommand();
@@ -769,34 +921,73 @@ public class OracleService : IOracleService
             command.FetchSize = batchSize * 1024;
             command.CommandTimeout = 0; // Sınırsız timeout - büyük veri için
             
-            // PARTITION clause ile sadece belirtilen partition'dan oku
-            if (string.IsNullOrEmpty(currentLastKey))
+            // NUMERIC PRIMARY KEY İÇİN: Range-based query (ORDER BY yok, çok daha hızlı)
+            if (isNumeric && minMaxCalculated && minValue.HasValue && maxValue.HasValue)
             {
-                // İlk batch
+                var currentKey = Convert.ToDecimal(currentLastKey);
+                var nextKey = currentKey + batchSize;
+                
+                // Max değerini aşmamak için kontrol et (inclusive için +1)
+                if (nextKey > maxValue.Value)
+                {
+                    nextKey = maxValue.Value + 1; // Inclusive için +1
+                }
+                
+                // Range-based query - ORDER BY YOK (büyük veride çok yavaş!)
+                // Index kullanarak direkt range'i tarar, sorting yapmaz - çok daha hızlı
+                command.CommandText = $@"
+                    SELECT * FROM ""{schemaName}"".""{tableName}"" PARTITION(""{partitionName}"")
+                    WHERE ""{primaryKeyColumn}"" >= :p_start_key 
+                      AND ""{primaryKeyColumn}"" < :p_end_key";
+                
+                command.Parameters.Add(new OracleParameter("p_start_key", currentKey));
+                command.Parameters.Add(new OracleParameter("p_end_key", nextKey));
+            }
+            // STRING PRIMARY KEY: ORDER BY kullan (numeric değilse)
+            else if (!isNumeric && string.IsNullOrEmpty(currentLastKey))
+            {
+                // İlk batch (STRING primary key için)
                 command.CommandText = $@"
                     SELECT * FROM ""{schemaName}"".""{tableName}"" PARTITION(""{partitionName}"")
                     ORDER BY ""{primaryKeyColumn}""
                     FETCH FIRST :p_batch_size ROWS ONLY";
                 command.Parameters.Add(new OracleParameter("p_batch_size", batchSize));
             }
-            else
+            else if (!isNumeric)
             {
-                // Sonraki batch'ler
+                // Sonraki batch'ler (STRING primary key için)
                 command.CommandText = $@"
                     SELECT * FROM ""{schemaName}"".""{tableName}"" PARTITION(""{partitionName}"")
                     WHERE ""{primaryKeyColumn}"" > :p_last_key
                     ORDER BY ""{primaryKeyColumn}""
                     FETCH FIRST :p_batch_size ROWS ONLY";
                 
-                if (isNumeric)
+                command.Parameters.Add(new OracleParameter("p_last_key", currentLastKey));
+                command.Parameters.Add(new OracleParameter("p_batch_size", batchSize));
+            }
+            else
+            {
+                // Numeric ama min/max hesaplanamadı - fallback olarak ORDER BY kullan
+                // (Bu durum normalde olmamalı ama güvenlik için)
+                if (string.IsNullOrEmpty(currentLastKey))
                 {
-                    command.Parameters.Add(new OracleParameter("p_last_key", Convert.ToDecimal(currentLastKey)));
+                    command.CommandText = $@"
+                        SELECT * FROM ""{schemaName}"".""{tableName}"" PARTITION(""{partitionName}"")
+                        ORDER BY ""{primaryKeyColumn}""
+                        FETCH FIRST :p_batch_size ROWS ONLY";
+                    command.Parameters.Add(new OracleParameter("p_batch_size", batchSize));
                 }
                 else
                 {
-                    command.Parameters.Add(new OracleParameter("p_last_key", currentLastKey));
+                    command.CommandText = $@"
+                        SELECT * FROM ""{schemaName}"".""{tableName}"" PARTITION(""{partitionName}"")
+                        WHERE ""{primaryKeyColumn}"" > :p_last_key
+                        ORDER BY ""{primaryKeyColumn}""
+                        FETCH FIRST :p_batch_size ROWS ONLY";
+                    
+                    command.Parameters.Add(new OracleParameter("p_last_key", Convert.ToDecimal(currentLastKey)));
+                    command.Parameters.Add(new OracleParameter("p_batch_size", batchSize));
                 }
-                command.Parameters.Add(new OracleParameter("p_batch_size", batchSize));
             }
             
             await using var reader = await command.ExecuteReaderAsync(CommandBehavior.SequentialAccess, cancellationToken);
@@ -835,7 +1026,27 @@ public class OracleService : IOracleService
                 rowsInBatch++;
             }
             
-            hasMoreData = rowsInBatch >= batchSize;
+            // NUMERIC RANGE-BASED: Bir sonraki range'e geç
+            if (isNumeric && minMaxCalculated && minValue.HasValue && maxValue.HasValue)
+            {
+                var currentKey = Convert.ToDecimal(currentLastKey);
+                var nextKey = currentKey + batchSize;
+                
+                if (nextKey > maxValue.Value)
+                {
+                    hasMoreData = false;
+                }
+                else
+                {
+                    currentLastKey = nextKey.ToString();
+                    hasMoreData = true;
+                }
+            }
+            // ORDER BY YAKLAŞIMI: Eğer batchSize'dan az satır geldiyse, tablo bitti
+            else
+            {
+                hasMoreData = rowsInBatch >= batchSize;
+            }
         }
     }
     
@@ -963,6 +1174,41 @@ public class OracleService : IOracleService
                         primaryKeyType.StartsWith("INTEGER", StringComparison.OrdinalIgnoreCase) ||
                         primaryKeyType.StartsWith("DECIMAL", StringComparison.OrdinalIgnoreCase);
         
+        // NUMERIC PRIMARY KEY İÇİN: Min/Max değerlerini al (MUTLAKA hesapla, ORDER BY kullanma!)
+        decimal? minValue = null;
+        decimal? maxValue = null;
+        bool minMaxCalculated = false;
+        
+        // Numeric primary key varsa, mutlaka min/max hesapla (ORDER BY'dan kaçınmak için)
+        if (isNumeric)
+        {
+            // Min/Max değerlerini al - subpartition içinden
+            await using var minMaxCommand = connection.CreateCommand();
+            minMaxCommand.BindByName = true;
+            minMaxCommand.CommandTimeout = 0;
+            minMaxCommand.CommandText = $@"
+                SELECT 
+                    MIN(""{primaryKeyColumn}""),
+                    MAX(""{primaryKeyColumn}"")
+                FROM ""{schemaName}"".""{tableName}"" SUBPARTITION(""{subpartitionName}"")";
+            
+            await using var minMaxReader = await minMaxCommand.ExecuteReaderAsync(cancellationToken);
+            if (await minMaxReader.ReadAsync(cancellationToken))
+            {
+                if (!minMaxReader.IsDBNull(0) && !minMaxReader.IsDBNull(1))
+                {
+                    minValue = minMaxReader.GetDecimal(0);
+                    maxValue = minMaxReader.GetDecimal(1);
+                    minMaxCalculated = true;
+                    // Eğer lastKeyValue yoksa, min'den başla
+                    if (string.IsNullOrEmpty(currentLastKey))
+                    {
+                        currentLastKey = minValue.Value.ToString();
+                    }
+                }
+            }
+        }
+        
         while (hasMoreData && !cancellationToken.IsCancellationRequested)
         {
             await using var command = connection.CreateCommand();
@@ -970,32 +1216,73 @@ public class OracleService : IOracleService
             command.FetchSize = batchSize * 1024;
             command.CommandTimeout = 0; // Sınırsız timeout - büyük veri için
             
-            // SUBPARTITION clause ile sadece belirtilen subpartition'dan oku
-            if (string.IsNullOrEmpty(currentLastKey))
+            // NUMERIC PRIMARY KEY İÇİN: Range-based query (ORDER BY yok, çok daha hızlı)
+            if (isNumeric && minMaxCalculated && minValue.HasValue && maxValue.HasValue)
             {
+                var currentKey = Convert.ToDecimal(currentLastKey);
+                var nextKey = currentKey + batchSize;
+                
+                // Max değerini aşmamak için kontrol et (inclusive için +1)
+                if (nextKey > maxValue.Value)
+                {
+                    nextKey = maxValue.Value + 1; // Inclusive için +1
+                }
+                
+                // Range-based query - ORDER BY YOK (büyük veride çok yavaş!)
+                // Index kullanarak direkt range'i tarar, sorting yapmaz - çok daha hızlı
+                command.CommandText = $@"
+                    SELECT * FROM ""{schemaName}"".""{tableName}"" SUBPARTITION(""{subpartitionName}"")
+                    WHERE ""{primaryKeyColumn}"" >= :p_start_key 
+                      AND ""{primaryKeyColumn}"" < :p_end_key";
+                
+                command.Parameters.Add(new OracleParameter("p_start_key", currentKey));
+                command.Parameters.Add(new OracleParameter("p_end_key", nextKey));
+            }
+            // STRING PRIMARY KEY: ORDER BY kullan (numeric değilse)
+            else if (!isNumeric && string.IsNullOrEmpty(currentLastKey))
+            {
+                // İlk batch (STRING primary key için)
                 command.CommandText = $@"
                     SELECT * FROM ""{schemaName}"".""{tableName}"" SUBPARTITION(""{subpartitionName}"")
                     ORDER BY ""{primaryKeyColumn}""
                     FETCH FIRST :p_batch_size ROWS ONLY";
                 command.Parameters.Add(new OracleParameter("p_batch_size", batchSize));
             }
-            else
+            else if (!isNumeric)
             {
+                // Sonraki batch'ler (STRING primary key için)
                 command.CommandText = $@"
                     SELECT * FROM ""{schemaName}"".""{tableName}"" SUBPARTITION(""{subpartitionName}"")
                     WHERE ""{primaryKeyColumn}"" > :p_last_key
                     ORDER BY ""{primaryKeyColumn}""
                     FETCH FIRST :p_batch_size ROWS ONLY";
                 
-                if (isNumeric)
+                command.Parameters.Add(new OracleParameter("p_last_key", currentLastKey));
+                command.Parameters.Add(new OracleParameter("p_batch_size", batchSize));
+            }
+            else
+            {
+                // Numeric ama min/max hesaplanamadı - fallback olarak ORDER BY kullan
+                // (Bu durum normalde olmamalı ama güvenlik için)
+                if (string.IsNullOrEmpty(currentLastKey))
                 {
-                    command.Parameters.Add(new OracleParameter("p_last_key", Convert.ToDecimal(currentLastKey)));
+                    command.CommandText = $@"
+                        SELECT * FROM ""{schemaName}"".""{tableName}"" SUBPARTITION(""{subpartitionName}"")
+                        ORDER BY ""{primaryKeyColumn}""
+                        FETCH FIRST :p_batch_size ROWS ONLY";
+                    command.Parameters.Add(new OracleParameter("p_batch_size", batchSize));
                 }
                 else
                 {
-                    command.Parameters.Add(new OracleParameter("p_last_key", currentLastKey));
+                    command.CommandText = $@"
+                        SELECT * FROM ""{schemaName}"".""{tableName}"" SUBPARTITION(""{subpartitionName}"")
+                        WHERE ""{primaryKeyColumn}"" > :p_last_key
+                        ORDER BY ""{primaryKeyColumn}""
+                        FETCH FIRST :p_batch_size ROWS ONLY";
+                    
+                    command.Parameters.Add(new OracleParameter("p_last_key", Convert.ToDecimal(currentLastKey)));
+                    command.Parameters.Add(new OracleParameter("p_batch_size", batchSize));
                 }
-                command.Parameters.Add(new OracleParameter("p_batch_size", batchSize));
             }
             
             await using var reader = await command.ExecuteReaderAsync(CommandBehavior.SequentialAccess, cancellationToken);
@@ -1032,7 +1319,27 @@ public class OracleService : IOracleService
                 rowsInBatch++;
             }
             
-            hasMoreData = rowsInBatch >= batchSize;
+            // NUMERIC RANGE-BASED: Bir sonraki range'e geç
+            if (isNumeric && minMaxCalculated && minValue.HasValue && maxValue.HasValue)
+            {
+                var currentKey = Convert.ToDecimal(currentLastKey);
+                var nextKey = currentKey + batchSize;
+                
+                if (nextKey > maxValue.Value)
+                {
+                    hasMoreData = false;
+                }
+                else
+                {
+                    currentLastKey = nextKey.ToString();
+                    hasMoreData = true;
+                }
+            }
+            // ORDER BY YAKLAŞIMI: Eğer batchSize'dan az satır geldiyse, tablo bitti
+            else
+            {
+                hasMoreData = rowsInBatch >= batchSize;
+            }
         }
     }
     

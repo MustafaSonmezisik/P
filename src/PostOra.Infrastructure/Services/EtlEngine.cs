@@ -614,6 +614,7 @@ public class EtlEngine : IEtlEngine
                         cancellationToken);
                 }
                 
+                var batchCounter = 0; // Batch sayacı - throttle için
                 await foreach (var (row, lastKeyValue) in dataStream)
                 {
                     // Veri dönüşümü uygula
@@ -634,7 +635,8 @@ public class EtlEngine : IEtlEngine
                     // Batch dolduğunda yaz
                     if (batch.Count >= batchSize)
                     {
-                        await WriteBatchWithConnectionAsync(job, table, batch, pgConnection, cancellationToken);
+                        batchCounter++;
+                        await WriteBatchWithConnectionAsync(job, table, batch, pgConnection, batchCounter, cancellationToken);
                         batch.Clear();
                     }
                 }
@@ -644,6 +646,7 @@ public class EtlEngine : IEtlEngine
                 // Primary key yoksa eski ROW_NUMBER yöntemi (küçük tablolar için)
                 _logger.LogWarning("{Source}: No primary key, using ROW_NUMBER (slower for large tables)", sourceDescription);
                 
+                var batchCounter = 0; // Batch sayacı - throttle için
                 await foreach (var row in _oracleService.ReadDataAsync(
                     job.SourceConnectionString,
                     table.SchemaName,
@@ -668,16 +671,18 @@ public class EtlEngine : IEtlEngine
                     // Batch dolduğunda yaz
                     if (batch.Count >= batchSize)
                     {
-                        await WriteBatchWithConnectionAsync(job, table, batch, pgConnection, cancellationToken);
+                        batchCounter++;
+                        await WriteBatchWithConnectionAsync(job, table, batch, pgConnection, batchCounter, cancellationToken);
                         batch.Clear();
                     }
                 }
             }
             
-            // Kalan batch'i yaz
+            // Kalan batch'i yaz (son batch, mutlaka kaydet)
             if (batch.Count > 0)
             {
-                await WriteBatchWithConnectionAsync(job, table, batch, pgConnection, cancellationToken);
+                // Son batch için yüksek bir sayı ver ki mutlaka kaydetsin
+                await WriteBatchWithConnectionAsync(job, table, batch, pgConnection, int.MaxValue, cancellationToken);
             }
             
             table.Status = TableMigrationStatus.Completed;
@@ -735,7 +740,7 @@ public class EtlEngine : IEtlEngine
     /// Connection açma/kapama overhead'ı yok
     /// </summary>
     private async Task WriteBatchWithConnectionAsync(MigrationJob job, TableMigrationInfo table, 
-        List<Dictionary<string, object?>> batch, Npgsql.NpgsqlConnection pgConnection, CancellationToken cancellationToken)
+        List<Dictionary<string, object?>> batch, Npgsql.NpgsqlConnection pgConnection, int batchCounter, CancellationToken cancellationToken)
     {
         try
         {
@@ -754,9 +759,17 @@ public class EtlEngine : IEtlEngine
             table.ProcessedRows += rowsInserted;
             job.ProcessedRows += rowsInserted;
             
-            // Her batch sonrası job'ı kaydet ve ilerleme raporla
-            await _jobStore.UpdateAsync(job, cancellationToken);
-            await _progressReporter.ReportProgressAsync(job, cancellationToken);
+            // PERFORMANS OPTİMİZASYONU: Her batch'te değil, her 10 batch'te bir kaydet ve raporla
+            // Bu sayede I/O ve network overhead'ı %90 azalır
+            // Resume için LastPrimaryKeyValue her batch'te güncelleniyor, bu yeterli
+            const int saveInterval = 10; // Her 10 batch'te bir kaydet
+            
+            if (batchCounter % saveInterval == 0 || batch.Count < job.Settings.BatchSize)
+            {
+                // Son batch veya interval'de kaydet
+                await _jobStore.UpdateAsync(job, cancellationToken);
+                await _progressReporter.ReportProgressAsync(job, cancellationToken);
+            }
         }
         catch (Exception ex)
         {
